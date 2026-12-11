@@ -9,7 +9,7 @@ import { api } from "../sync/sesion";
 type Periodo = "hoy" | "7" | "30";
 const desdeISO = (p: Periodo) => { const d = new Date(); d.setHours(0, 0, 0, 0); if (p !== "hoy") d.setDate(d.getDate() - Number(p)); return d.toISOString(); };
 
-export default function Reportes({ online }: { online: boolean }) {
+export default function Reportes({ online, rol }: { online: boolean; rol: string }) {
   const [periodo, setPeriodo] = useState<Periodo>("hoy");
   const datos = useLiveQuery(async () => {
     const desde = desdeISO(periodo);
@@ -21,7 +21,7 @@ export default function Reportes({ online }: { online: boolean }) {
     return { ventas, items, pagos, prods };
   }, [periodo]);
   const [audit, setAudit] = useState<any[] | null>(null);
-  useEffect(() => { if (online) api<any[]>("/auditoria").then(setAudit).catch(() => setAudit(null)); }, [online]);
+  useEffect(() => { if (online && rol === "dueno") api<any[]>("/auditoria").then(setAudit).catch(() => setAudit(null)); }, [online]);
 
   const estancados = useSinRotacion();
   if (!datos) return null;
@@ -42,9 +42,9 @@ export default function Reportes({ online }: { online: boolean }) {
       <section className="card scroll-x"><h2>Ventas del período</h2>
         <table><tbody>{[...ventas].reverse().map((v) => (
           <tr key={v.id}><td>{new Date(v.creado_cliente_at).toLocaleString("es-AR")}</td><td className="n">{fmt(v.total)}</td>
-            <td>{v.estado === "anulada" ? <span className="tag bad">Anulada</span> : <button className="sec" onClick={() => { const m = prompt("Motivo de la anulación"); if (m) void anularVenta(v.id, m); }}>Anular</button>}</td></tr>))}</tbody></table></section>
+            <td>{v.estado === "anulada" ? <span className="tag bad">Anulada</span> : rol === "dueno" ? <button className="sec" onClick={() => { const m = prompt("Motivo de la anulación"); if (m) void anularVenta(v.id, m); }}>Anular</button> : null}</td></tr>))}</tbody></table></section>
       <section className="card scroll-x"><h2>Auditoría</h2>
-        {!online ? <p className="muted">Requiere conexión.</p> : !audit ? <p className="muted">Cargando…</p> : (
+        {!online ? <p className="muted">Requiere conexión.</p> : !audit ? <p className="muted">{rol === "dueno" ? "Cargando…" : "Solo el dueño puede ver la auditoría."}</p> : (
           <table><tbody>{audit.map((a) => <tr key={a.id}><td>{new Date(a.creado_at).toLocaleString("es-AR")}</td><td>{a.entidad}</td><td>{a.accion}</td><td className="muted">{JSON.stringify(a.antes)} → {JSON.stringify(a.despues)}</td></tr>)}</tbody></table>)}
       </section>
     </>

@@ -8,7 +8,8 @@ import { ajustarStock, crearLote, guardarProducto } from "../db/ops";
 const vacio = { id: "", nombre: "", tipo: "unidad" as TipoProducto, plu: "", ean: "", precio: "", minimo: "0" };
 const pesos = (c: number) => (c / 100).toString();
 
-export default function Inventario() {
+export default function Inventario({ rol }: { rol: string }) {
+  const esDueno = rol === "dueno";
   const productos = useLiveQuery(() => db.productos.filter((p) => !p.deleted_at).sortBy("nombre"), [], [] as Producto[]);
   const lotes = useLiveQuery(() => db.lotes.filter((l) => !l.deleted_at).toArray(), [], [] as Lote[]);
   const [f, setF] = useState(vacio);
@@ -46,7 +47,7 @@ export default function Inventario() {
           {porVencer.length > 0 && <p><span className="tag warn">Vencen en ≤15 días</span> {porVencer.map((l) => `${nombre(l.producto_id)} · ${l.restante_cache} u · ${diasParaVencer(l.fecha_vencimiento!)} d`).join(" | ")}<br /><span className="muted">Se venden con descuento automático de liquidación.</span></p>}
         </section>)}
       {msg && <p className="muted">{msg}</p>}
-      <div className="grid">
+      {esDueno && <div className="grid">
         <section className="card"><h2>{f.id ? "Editar producto" : "Nuevo producto"}</h2>
           <label>Nombre<input value={f.nombre} onChange={(e) => setF({ ...f, nombre: e.target.value })} /></label>
           <div className="row">
@@ -69,15 +70,15 @@ export default function Inventario() {
           </div>
           <button onClick={() => void ingresarLote()}>Ingresar lote</button>
         </section>
-      </div>
+      </div>}
       <section className="card scroll-x"><h2>Productos ({productos.length})</h2>
         <table><thead><tr><th>Producto</th><th className="n">Stock</th><th className="n">Mín.</th><th className="n">Precio</th><th className="n">Costo</th><th className="n">Margen</th><th /></tr></thead>
           <tbody>{productos.map((p) => { const c = costoUltimo(p.id); return (
             <tr key={p.id}>
               <td>{p.nombre}</td><td className="n">{p.stock_cache}</td><td className="n">{p.stock_minimo}</td><td className="n">{fmt(p.precio_venta)}</td>
               <td className="n">{c != null ? fmt(c) : "—"}</td><td className="n">{c != null && p.precio_venta > 0 ? Math.round(((p.precio_venta - c) / p.precio_venta) * 100) + "%" : "—"}</td>
-              <td><button className="sec" onClick={() => void editar(p)}>Editar</button>{" "}
-                <button className="sec" onClick={() => { const d = parseFloat(prompt("Ajuste de stock (+ suma / − resta)") ?? ""); if (d) void ajustarStock({ producto_id: p.id, lote_id: null, delta: d, motivo: d < 0 ? "merma" : "ajuste" }); }}>Ajustar</button></td>
+              <td>{esDueno && <><button className="sec" onClick={() => void editar(p)}>Editar</button>{" "}
+                <button className="sec" onClick={() => { const d = parseFloat(prompt("Ajuste de stock (+ suma / − resta)") ?? ""); if (d) void ajustarStock({ producto_id: p.id, lote_id: null, delta: d, motivo: d < 0 ? "merma" : "ajuste" }); }}>Ajustar</button></>}</td>
             </tr>); })}</tbody></table>
       </section>
     </>

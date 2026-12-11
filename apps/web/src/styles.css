@@ -29,3 +29,6 @@ table { width:100%; border-collapse:collapse; font-size:.92rem; } th, td { text-
 pre.ticket { background:#f7f7f7; padding:.6rem; border:1px dashed var(--mut); font:12px/1.25 monospace; overflow-x:auto; margin:0; }
 .scroll-x { overflow-x:auto; }
 @media (prefers-reduced-motion: no-preference) { button { transition: filter .1s; } button:active { filter:brightness(.9); } }
+.banner { background:#fde8c8; color:#7a3b06; padding:.5rem 1rem; display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; font-size:.92rem; }
+.sep { text-align:center; color:var(--mut); font-size:.85rem; margin:.4rem 0; }
+button.link { background:none; border:0; color:var(--acc); text-decoration:underline; min-height:0; padding:.3rem .2rem; }

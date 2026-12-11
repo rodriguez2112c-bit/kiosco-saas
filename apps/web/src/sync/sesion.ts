@@ -1,6 +1,11 @@
 import { uuidv7 } from "@kiosco/shared";
 
-export interface Sesion { token: string; usuario_id: string; comercio_id: string; rol: "dueno" | "cajero"; comercio_nombre: string }
+export interface Sesion {
+  token: string; usuario_id: string; comercio_id: string; rol: "dueno" | "cajero";
+  comercio_nombre: string; nombre?: string; email?: string | null; email_verificado?: boolean; codigo?: string; tiene_password?: boolean;
+}
+
+export const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
 
 export const getSesion = (): Sesion | null => {
   try { return JSON.parse(localStorage.getItem("sesion") ?? "null"); } catch { return null; }
@@ -22,8 +27,9 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
     body: init?.body ? JSON.stringify(init.body) : undefined,
   });
   if (!r.ok) {
-    const e = await r.json().catch(() => ({ error: r.statusText }));
-    throw Object.assign(new Error(e.error ?? "Error"), { status: r.status });
+    let msg = `Error ${r.status}: el servidor no respondió bien (puede estar despertando, reintentá en un minuto)`;
+    try { msg = (await r.json()).error ?? msg; } catch { /* respuesta sin JSON */ }
+    throw Object.assign(new Error(msg), { status: r.status });
   }
   return r.json();
 }

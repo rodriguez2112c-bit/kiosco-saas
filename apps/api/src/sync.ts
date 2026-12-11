@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type { PoolClient } from "pg";
 import { z } from "zod";
 import { pool, tx } from "./db.js";
-import type { Sesion } from "./auth.js";
+import { autenticar, type Sesion } from "./auth.js";
 
 type Ctx = { c: PoolClient; cid: string; uid: string; dev: string };
 
@@ -150,20 +150,22 @@ const H: Record<string, (x: Ctx, raw: unknown, creado: string) => Promise<void>>
 };
 
 // ---------- Rutas ----------
+const SOLO_DUENO = new Set(["producto_upsert", "lote_crear", "ajuste_stock", "anular_venta"]);
 const TABLAS = ["categorias", "productos", "codigos_barras", "lotes", "clientes", "cuenta_corriente_mov"];
 
 export async function syncRoutes(app: FastifyInstance) {
-  app.addHook("onRequest", async (req) => { await req.jwtVerify(); });
+  app.addHook("onRequest", autenticar);
   const ses = (req: { user: unknown }) => req.user as Sesion;
 
   app.post("/sync/push", async (req) => {
-    const { comercio_id: cid, usuario_id: uid } = ses(req);
+    const { comercio_id: cid, usuario_id: uid, rol } = ses(req);
     const body = z.object({ dispositivo_id: S, ops: z.array(z.object({ op_id: S, tipo: S, payload: z.unknown(), creado_at: S })).max(100) }).parse(req.body);
     await pool.query(`INSERT INTO dispositivos (id,comercio_id,ultimo_sync_at) VALUES ($1,$2,now()) ON CONFLICT (id) DO UPDATE SET ultimo_sync_at=now() WHERE dispositivos.comercio_id=$2`, [body.dispositivo_id, cid]);
 
     const results: { op_id: string; estado: "ok" | "duplicada" | "error"; error?: string }[] = [];
     for (const op of body.ops) {            // en orden; se frena en el primer error para respetar dependencias
       try {
+        if (SOLO_DUENO.has(op.tipo) && rol !== "dueno") throw new Error("Permiso insuficiente: solo el dueño puede hacer esto");
         const estado = await tx(async (c) => {
           const ins = await c.query(`INSERT INTO sync_operaciones (op_id,comercio_id,dispositivo_id,tipo) VALUES ($1,$2,$3,$4) ON CONFLICT (op_id) DO NOTHING`,
             [op.op_id, cid, body.dispositivo_id, op.tipo]);
@@ -196,11 +198,13 @@ export async function syncRoutes(app: FastifyInstance) {
 
   // Consultas de solo lectura (requieren conexión)
   app.get("/auditoria", async (req) => {
+    if (ses(req).rol !== "dueno") throw Object.assign(new Error("Solo el dueño puede ver esto"), { statusCode: 403 });
     const { comercio_id: cid } = ses(req);
     const { rows } = await pool.query("SELECT * FROM auditoria WHERE comercio_id=$1 ORDER BY creado_at DESC LIMIT 200", [cid]);
     return rows;
   });
   app.get("/alertas", async (req) => {
+    if (ses(req).rol !== "dueno") throw Object.assign(new Error("Solo el dueño puede ver esto"), { statusCode: 403 });
     const { comercio_id: cid } = ses(req);
     const { rows } = await pool.query("SELECT * FROM alertas WHERE comercio_id=$1 AND NOT resuelta ORDER BY creada_at DESC LIMIT 100", [cid]);
     return rows;
