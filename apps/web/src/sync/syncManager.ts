@@ -32,10 +32,17 @@ export async function sincronizar() {
   try {
     await push();
     await pull();
+    await setMeta("bloqueo", null);   // si el servidor nos dejó sincronizar, la cuenta no está bloqueada
     setEstado({ error: null, ultimo: Date.now() });
   } catch (e) {
-    const err = e as Error & { status?: number };
-    setEstado({ error: err.status === 401 ? "Sesión vencida: volvé a ingresar para sincronizar" : "Sin conexión con el servidor" });
+    const err = e as Error & { status?: number; codigo?: string };
+    if (err.codigo === "CUENTA_BLOQUEADA") {
+      // Los datos y las ventas pendientes se conservan; se envían cuando la cuenta se regularice.
+      await setMeta("bloqueo", { mensaje: err.message, desde: Date.now() });
+      setEstado({ error: "Cuenta bloqueada" });
+    } else {
+      setEstado({ error: err.status === 401 ? "Sesión vencida: volvé a ingresar para sincronizar" : "Sin conexión con el servidor" });
+    }
   } finally {
     corriendo = false;
     setEstado({ sincronizando: false });
@@ -70,7 +77,7 @@ async function pull() {
     // En la primera página se pide un poco antes del cursor: los upserts son idempotentes y cubre commits fuera de orden.
     const desde = primera ? Math.max(0, cursor - 50) : cursor;
     primera = false;
-    const r = await api<{ filas: { t: string; row: any }[]; cursor: number; hay_mas: boolean; config?: unknown; comercio_nombre?: string }>(`/sync/pull?cursor=${desde}`);
+    const r = await api<{ filas: { t: string; row: any }[]; cursor: number; hay_mas: boolean; config?: unknown; comercio_nombre?: string; cuenta?: unknown }>(`/sync/pull?cursor=${desde}`);
     await db.transaction("rw", [db.productos, db.codigos_barras, db.lotes, db.clientes, db.cuenta_corriente_mov, db.outbox, db.meta], async () => {
       const por: Record<string, any[]> = {};
       for (const f of r.filas) (por[f.t] ??= []).push(f.row);
@@ -88,6 +95,7 @@ async function pull() {
       for (const o of await db.outbox.where("estado").equals("pendiente").toArray()) await aplicarDeltas(o.deltas, solo);
       if (r.config) await setMeta("config", r.config);
       if (r.comercio_nombre) await setMeta("comercio_nombre", r.comercio_nombre);
+      if (r.cuenta) await setMeta("cuenta", r.cuenta);   // estado de la suscripción, para avisar y bloquear también sin conexión
     });
     cursor = r.cursor;
     await setMeta("cursor", cursor);

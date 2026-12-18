@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, setSesion, type Sesion } from "../sync/sesion";
+import TarjetaSuscripcion from "./TarjetaSuscripcion";
 
 interface Miembro { id: string; nombre: string; rol: string; activo: boolean; email: string | null; ultimo_login_at: string | null }
 
@@ -37,6 +38,7 @@ export default function Cuenta({ sesion, onSesion, onSalir }: { sesion: Sesion; 
         <div className="row"><button className="sec" onClick={onSalir}>Cerrar sesión</button></div>
       </section>
 
+      {dueno && <TarjetaSuscripcion />}
       {dueno && !sesion.email && (
         <section className="card"><h2>Agregar email y contraseña</h2>
           <p className="muted">Tu cuenta entra solo con PIN. Agregá un email para poder recuperar el acceso.</p>
