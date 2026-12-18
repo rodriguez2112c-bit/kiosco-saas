@@ -3,6 +3,7 @@ import type { PoolClient } from "pg";
 import { z } from "zod";
 import { pool, tx } from "./db.js";
 import { autenticar, type Sesion } from "./auth.js";
+import { exigirCuentaActiva, resumenCuenta } from "./cuenta.js";
 
 type Ctx = { c: PoolClient; cid: string; uid: string; dev: string };
 
@@ -154,7 +155,7 @@ const SOLO_DUENO = new Set(["producto_upsert", "lote_crear", "ajuste_stock", "an
 const TABLAS = ["categorias", "productos", "codigos_barras", "lotes", "clientes", "cuenta_corriente_mov"];
 
 export async function syncRoutes(app: FastifyInstance) {
-  app.addHook("onRequest", autenticar);
+  app.addHook("onRequest", async (req) => { await autenticar(req); await exigirCuentaActiva(req); });
   const ses = (req: { user: unknown }) => req.user as Sesion;
 
   app.post("/sync/push", async (req) => {
@@ -193,7 +194,7 @@ export async function syncRoutes(app: FastifyInstance) {
     const { rows } = await pool.query(`SELECT t, sync_seq, row FROM (${union}) u ORDER BY sync_seq LIMIT ${LIMITE}`, [cid, q.cursor]);
     const { rows: cfg } = await pool.query("SELECT config, nombre FROM comercios WHERE id=$1", [cid]);
     return { filas: rows.map((r) => ({ t: r.t, row: r.row })), cursor: rows.length ? Number(rows[rows.length - 1].sync_seq) : q.cursor,
-      hay_mas: rows.length === LIMITE, config: cfg[0]?.config, comercio_nombre: cfg[0]?.nombre };
+      hay_mas: rows.length === LIMITE, config: cfg[0]?.config, comercio_nombre: cfg[0]?.nombre, cuenta: await resumenCuenta(cid, ses(req).usuario_id) };
   });
 
   // Consultas de solo lectura (requieren conexión)

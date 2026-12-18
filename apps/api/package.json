@@ -8,7 +8,8 @@
     "start:prod": "tsx src/server.ts",
     "db:init": "tsx --env-file=.env src/migrate.ts",
     "typecheck": "tsc --noEmit",
-    "db:migrate": "tsx --env-file=.env src/migrate.ts"
+    "db:migrate": "tsx --env-file=.env src/migrate.ts",
+    "test": "node --experimental-strip-types --test src/suscripcion.test.ts"
   },
   "dependencies": {
     "@fastify/cors": "^10.0.0",

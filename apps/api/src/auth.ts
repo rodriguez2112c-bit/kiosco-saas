@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { PoolClient } from "pg";
 import { pool, tx } from "./db.js";
 import { enviarMail, plantilla } from "./mail.js";
+import { esSuperadmin } from "./superadmin.js";
 
 export interface Sesion { comercio_id: string; usuario_id: string; rol: "dueno" | "cajero"; v?: number }
 
@@ -35,7 +36,7 @@ async function perfil(id: string) {
             (u.password_hash IS NOT NULL) AS tiene_password, c.nombre AS comercio_nombre, c.codigo
        FROM usuarios u JOIN comercios c ON c.id = u.comercio_id WHERE u.id=$1`, [id]);
   const { token_version, ...pub } = rows[0];
-  return { pub, v: token_version as number };
+  return { pub: { ...pub, es_superadmin: esSuperadmin(pub.email, pub.email_verificado) }, v: token_version as number };
 }
 async function sesionDe(app: FastifyInstance, id: string) {
   const { pub, v } = await perfil(id);
